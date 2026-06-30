@@ -128,10 +128,11 @@ function injectButton() {
     marginLeft: '8px',
     padding: '0 16px',
     height: '36px',
-    border: '1px solid #ccc',
+    border: '1px solid #E5E5E5',
     borderRadius: '18px',
-    background: '#fff',
-    color: '#333',
+    background: '#F2F2F2',
+    color: '#292929',
+    fontFamily: 'Roboto, Arial, sans-serif',
     fontSize: '14px',
     fontWeight: '500',
     cursor: 'pointer',
@@ -139,12 +140,12 @@ function injectButton() {
   })
 
   btn.addEventListener('mouseenter', () => {
-    btn.style.background = '#f0f0f0'
-    btn.style.borderColor = '#bbb'
+    btn.style.background = '#E5E5E5'
+    btn.style.borderColor = '#D9D9D9'
   })
   btn.addEventListener('mouseleave', () => {
-    btn.style.background = '#fff'
-    btn.style.borderColor = '#ccc'
+    btn.style.background = '#F2F2F2'
+    btn.style.borderColor = '#E5E5E5'
   })
 
   btn.addEventListener('click', () => handleClick(btn))
