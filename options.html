@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quick Add RSS - Options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Quick Add RSS</h1>
+    <p class="subtitle">Configuration de FreshRSS</p>
+
+    <div class="field">
+      <label for="freshrss-url">URL du serveur FreshRSS</label>
+      <input type="url" id="freshrss-url"
+             placeholder="http://localhost:8080/api"
+             autocomplete="url">
+    </div>
+
+    <div class="field">
+      <label for="username">Nom d'utilisateur FreshRSS</label>
+      <input type="text" id="username"
+             placeholder="Nom de connexion FreshRSS"
+             autocomplete="username">
+    </div>
+
+    <div class="field">
+      <label for="api-password">Mot de passe API FreshRSS</label>
+      <input type="password" id="api-password"
+             placeholder="Généré dans FreshRSS > Profil > Mot de passe API"
+             autocomplete="off">
+      <p class="hint">Disponible dans vos paramètres FreshRSS : Profil → Mot de passe API</p>
+    </div>
+
+    <div class="actions">
+      <button id="test-btn" class="btn btn-secondary">Tester la connexion</button>
+      <button id="save-btn" class="btn btn-primary">Sauvegarder</button>
+    </div>
+
+    <p id="status" class="status"></p>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Quick Add RSS",
+  "version": "1.0.0",
+  "description": "Ajoute en un clic une chaîne YouTube à FreshRSS",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://localhost:*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/watch?*"],
+      "js": ["content.js"]
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "Quick Add RSS",
+    "default_popup": "options.html"
+  }
+}
