@@ -52,6 +52,54 @@ async function addSubscription(freshrssUrl, username, apiPassword, feedUrl) {
   return { alreadyExists: false }
 }
 
+async function findVideoEntry(freshrssUrl, auth, videoUrl, feedUrl) {
+  const streamId = `feed/${encodeURIComponent(feedUrl)}`
+  const streamUrl = `${freshrssUrl}/greader.php/reader/api/0/stream/contents/${streamId}?n=50&output=json`
+  const response = await fetch(streamUrl, {
+    headers: { 'Authorization': `GoogleLogin auth=${auth}` }
+  })
+  if (!response.ok) throw new Error(`Erreur articles: HTTP ${response.status}`)
+  const data = await response.json()
+  const items = data.items || []
+
+  for (const item of items) {
+    const altLinks = item.alternate || []
+    const canonical = item.canonical || []
+    const allLinks = [...altLinks, ...canonical]
+    for (const link of allLinks) {
+      if (link.href === videoUrl) {
+        const isRead = (item.categories || []).includes('user/-/state/com.google/read')
+        return { entryId: item.id, isRead }
+      }
+    }
+  }
+
+  return null
+}
+
+async function findEntryIdByVideoUrl(freshrssUrl, auth, videoUrl, feedUrl) {
+  const result = await findVideoEntry(freshrssUrl, auth, videoUrl, feedUrl)
+  if (!result) throw new Error('Vidéo introuvable dans les articles de cette chaîne')
+  return result.entryId
+}
+
+async function markAsRead(freshrssUrl, auth, entryId) {
+  const url = `${freshrssUrl}/greader.php/reader/api/0/edit-tag`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `GoogleLogin auth=${auth}`,
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: `i=${encodeURIComponent(entryId)}&a=user/-/state/com.google/read`
+  })
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(`HTTP ${response.status}: ${text}`)
+  }
+  return true
+}
+
 async function testApiConnection(freshrssUrl, username, apiPassword) {
   const auth = await clientLogin(freshrssUrl, username, apiPassword)
   const url = `${freshrssUrl}/greader.php/reader/api/0/user-info`
@@ -86,6 +134,62 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     testApiConnection(request.freshrssUrl, request.username, request.apiPassword)
       .then(() => sendResponse({ success: true }))
       .catch(e => sendResponse({ success: false, error: e.message }))
+    return true
+  }
+
+  if (request.action === 'markAsRead') {
+    chrome.storage.sync.get(['freshrssUrl', 'username', 'apiPassword'], async ({ freshrssUrl, username, apiPassword }) => {
+      if (!freshrssUrl || !username || !apiPassword) {
+        sendResponse({ success: false, error: 'FreshRSS non configuré.' })
+        return
+      }
+      try {
+        const auth = await clientLogin(freshrssUrl, username, apiPassword)
+        const entryId = await findEntryIdByVideoUrl(freshrssUrl, auth, request.videoUrl, request.feedUrl)
+        await markAsRead(freshrssUrl, auth, entryId)
+        sendResponse({ success: true })
+      } catch (e) {
+        sendResponse({ success: false, error: e.message })
+      }
+    })
+    return true
+  }
+
+  if (request.action === 'checkReadState') {
+    chrome.storage.sync.get(['freshrssUrl', 'username', 'apiPassword'], async ({ freshrssUrl, username, apiPassword }) => {
+      if (!freshrssUrl || !username || !apiPassword) {
+        sendResponse({ found: false, isRead: false })
+        return
+      }
+      try {
+        const auth = await clientLogin(freshrssUrl, username, apiPassword)
+        const result = await findVideoEntry(freshrssUrl, auth, request.videoUrl, request.feedUrl)
+        if (result) {
+          sendResponse({ found: true, isRead: result.isRead, entryId: result.entryId })
+        } else {
+          sendResponse({ found: false, isRead: false })
+        }
+      } catch (e) {
+        sendResponse({ found: false, isRead: false })
+      }
+    })
+    return true
+  }
+
+  if (request.action === 'checkSubscription') {
+    chrome.storage.sync.get(['freshrssUrl', 'username', 'apiPassword'], async ({ freshrssUrl, username, apiPassword }) => {
+      if (!freshrssUrl || !username || !apiPassword) {
+        sendResponse({ subscribed: false })
+        return
+      }
+      try {
+        const auth = await clientLogin(freshrssUrl, username, apiPassword)
+        const exists = await feedExists(freshrssUrl, auth, request.feedUrl)
+        sendResponse({ subscribed: exists })
+      } catch (e) {
+        sendResponse({ subscribed: false })
+      }
+    })
     return true
   }
 })

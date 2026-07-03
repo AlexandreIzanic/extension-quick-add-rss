@@ -152,7 +152,128 @@ function injectButton() {
   container.appendChild(btn)
 }
 
-const observer = new MutationObserver(() => injectButton())
+async function handleMarkAsRead(btn) {
+  const videoId = getVideoId()
+  if (!videoId) {
+    createToast('Impossible de trouver l\'ID de la vidéo', true)
+    return
+  }
+
+  let channelId = findChannelIdInPage()
+  if (!channelId) {
+    createToast('Recherche de la chaîne...', false)
+    channelId = await fetchChannelIdViaOembed(videoId)
+  }
+  if (!channelId) {
+    createToast('Impossible de trouver l\'ID de la chaîne', true)
+    return
+  }
+
+  const videoUrl = `https://www.youtube.com/watch?v=${videoId}`
+  const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`
+  btn.disabled = true
+  btn.textContent = 'Recherche...'
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      action: 'markAsRead',
+      videoUrl,
+      feedUrl
+    })
+
+    if (response.success) {
+      btn.disabled = true
+      btn.style.opacity = '0.5'
+      btn.style.cursor = 'default'
+      btn.textContent = '✓ Déjà lu'
+      createToast('✓ Marquée comme lue dans FreshRSS', false)
+      return
+    }
+    createToast('✗ ' + response.error, true)
+  } catch (e) {
+    createToast('✗ Erreur : ' + e.message, true)
+  }
+  btn.disabled = false
+  btn.textContent = 'Marquer comme lu'
+}
+
+async function injectReadButton() {
+  const container = document.querySelector('#top-level-buttons-computed')
+  if (!container || container.querySelector('#qrss-read-btn') || container.dataset.qrssChecking === 'true') return
+
+  const videoId = getVideoId()
+  if (!videoId) return
+
+  let channelId = findChannelIdInPage()
+  if (!channelId) {
+    channelId = await fetchChannelIdViaOembed(videoId)
+  }
+  if (!channelId) return
+
+  const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`
+  const videoUrl = `https://www.youtube.com/watch?v=${videoId}`
+
+  container.dataset.qrssChecking = 'true'
+  let subscribed = false
+  try {
+    const subResponse = await chrome.runtime.sendMessage({ action: 'checkSubscription', feedUrl })
+    subscribed = subResponse.subscribed
+  } catch {}
+  if (!subscribed) {
+    delete container.dataset.qrssChecking
+    return
+  }
+
+  const btn = document.createElement('button')
+  btn.id = 'qrss-read-btn'
+  btn.textContent = 'Marquer comme lu'
+  Object.assign(btn.style, {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    marginLeft: '8px',
+    padding: '0 16px',
+    height: '36px',
+    border: '1px solid #E5E5E5',
+    borderRadius: '18px',
+    background: '#F2F2F2',
+    color: '#292929',
+    fontFamily: 'Roboto, Arial, sans-serif',
+    fontSize: '14px',
+    fontWeight: '500',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap'
+  })
+
+  btn.addEventListener('mouseenter', () => {
+    btn.style.background = '#E5E5E5'
+    btn.style.borderColor = '#D9D9D9'
+  })
+  btn.addEventListener('mouseleave', () => {
+    btn.style.background = '#F2F2F2'
+    btn.style.borderColor = '#E5E5E5'
+  })
+
+  btn.addEventListener('click', () => handleMarkAsRead(btn))
+  container.appendChild(btn)
+  delete container.dataset.qrssChecking
+
+  try {
+    const readResponse = await chrome.runtime.sendMessage({ action: 'checkReadState', videoUrl, feedUrl })
+    if (readResponse.found && readResponse.isRead) {
+      btn.disabled = true
+      btn.style.opacity = '0.5'
+      btn.style.cursor = 'default'
+      btn.textContent = '✓ Déjà lu'
+    }
+  } catch {}
+}
+
+const observer = new MutationObserver(() => {
+  injectButton()
+  injectReadButton()
+})
 observer.observe(document.body, { childList: true, subtree: true })
 
 injectButton()
+injectReadButton()
