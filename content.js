@@ -114,42 +114,88 @@ async function handleClick(btn) {
   }
 }
 
-function injectButton() {
+async function injectButton() {
   const container = document.querySelector('#top-level-buttons-computed')
-  if (!container || container.querySelector('#qrss-btn')) return
+  if (!container || container.querySelector('#qrss-btn') || container.dataset.qrssInjecting === 'true') return
+  container.dataset.qrssInjecting = 'true'
 
-  const btn = document.createElement('button')
-  btn.id = 'qrss-btn'
-  btn.textContent = 'Ajouter à FreshRSS'
-  Object.assign(btn.style, {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '6px',
-    marginLeft: '8px',
-    padding: '0 16px',
-    height: '36px',
-    border: '1px solid #E5E5E5',
-    borderRadius: '18px',
-    background: '#F2F2F2',
-    color: '#292929',
-    fontFamily: 'Roboto, Arial, sans-serif',
-    fontSize: '14px',
-    fontWeight: '500',
-    cursor: 'pointer',
-    whiteSpace: 'nowrap'
-  })
+  try {
+    let channelId = findChannelIdInPage()
+    if (!channelId) {
+      const videoId = getVideoId()
+      if (videoId) {
+        channelId = await fetchChannelIdViaOembed(videoId)
+      }
+    }
 
-  btn.addEventListener('mouseenter', () => {
-    btn.style.background = '#E5E5E5'
-    btn.style.borderColor = '#D9D9D9'
-  })
-  btn.addEventListener('mouseleave', () => {
-    btn.style.background = '#F2F2F2'
-    btn.style.borderColor = '#E5E5E5'
-  })
+    if (channelId) {
+      const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`
+      try {
+        const subResponse = await chrome.runtime.sendMessage({ action: 'checkSubscription', feedUrl })
+        if (subResponse.subscribed) {
+          const btn = document.createElement('button')
+          btn.id = 'qrss-btn'
+          btn.textContent = '✓\u00A0Dans FreshRSS'
+          btn.disabled = true
+          Object.assign(btn.style, {
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            marginLeft: '8px',
+            padding: '0 16px',
+            height: '36px',
+            border: '1px solid #E5E5E5',
+            borderRadius: '18px',
+            background: '#F2F2F2',
+            color: '#292929',
+            fontFamily: 'Roboto, Arial, sans-serif',
+            fontSize: '14px',
+            fontWeight: '500',
+            whiteSpace: 'nowrap',
+            opacity: '0.5',
+            cursor: 'default'
+          })
+          container.appendChild(btn)
+          return
+        }
+      } catch {}
+    }
 
-  btn.addEventListener('click', () => handleClick(btn))
-  container.appendChild(btn)
+    const btn = document.createElement('button')
+    btn.id = 'qrss-btn'
+    btn.textContent = 'Ajouter à FreshRSS'
+    Object.assign(btn.style, {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px',
+      marginLeft: '8px',
+      padding: '0 16px',
+      height: '36px',
+      border: '1px solid #E5E5E5',
+      borderRadius: '18px',
+      background: '#F2F2F2',
+      color: '#292929',
+      fontFamily: 'Roboto, Arial, sans-serif',
+      fontSize: '14px',
+      fontWeight: '500',
+      cursor: 'pointer',
+      whiteSpace: 'nowrap'
+    })
+
+    btn.addEventListener('mouseenter', () => {
+      btn.style.background = '#E5E5E5'
+      btn.style.borderColor = '#D9D9D9'
+    })
+    btn.addEventListener('mouseleave', () => {
+      btn.style.background = '#F2F2F2'
+      btn.style.borderColor = '#E5E5E5'
+    })
+
+    btn.addEventListener('click', () => handleClick(btn))
+    container.appendChild(btn)
+  } finally {
+    delete container.dataset.qrssInjecting
+  }
 }
 
 async function handleMarkAsRead(btn) {
