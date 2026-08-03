@@ -30,21 +30,50 @@ async function feedExists(freshrssUrl, auth, feedUrl) {
   return subs.some(s => s.url === feedUrl)
 }
 
-async function addSubscription(freshrssUrl, username, apiPassword, feedUrl) {
+async function listCategories(freshrssUrl, auth) {
+  const url = `${freshrssUrl}/greader.php/reader/api/0/tag/list?output=json`
+  const response = await fetch(url, {
+    headers: { 'Authorization': `GoogleLogin auth=${auth}` }
+  })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const data = await response.json()
+  const tags = data.tags || []
+  return tags
+    .filter(t => t.type === 'folder')
+    .map(t => ({ id: t.id, name: t.id.replace(/^user\/-\/label\//, '') }))
+}
+
+async function addSubscription(freshrssUrl, username, apiPassword, feedUrl, category) {
   const auth = await clientLogin(freshrssUrl, username, apiPassword)
 
   const exists = await feedExists(freshrssUrl, auth, feedUrl)
   if (exists) return { alreadyExists: true }
 
-  const url = `${freshrssUrl}/greader.php/reader/api/0/subscription/quickadd`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Authorization': `GoogleLogin auth=${auth}`,
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: `quickadd=${encodeURIComponent(feedUrl)}`
-  })
+  let response
+  if (category) {
+    // subscription/edit permet de placer le flux dans une catégorie
+    // (FreshRSS crée la catégorie si elle n'existe pas)
+    const url = `${freshrssUrl}/greader.php/reader/api/0/subscription/edit`
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `GoogleLogin auth=${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: `ac=subscribe&s=${encodeURIComponent('feed/' + feedUrl)}&a=${encodeURIComponent('user/-/label/' + category)}`
+    })
+  } else {
+    const url = `${freshrssUrl}/greader.php/reader/api/0/subscription/quickadd`
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `GoogleLogin auth=${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: `quickadd=${encodeURIComponent(feedUrl)}`
+    })
+  }
+
   if (!response.ok) {
     const text = await response.text()
     throw new Error(`HTTP ${response.status}: ${text}`)
@@ -121,8 +150,25 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return
       }
       try {
-        const result = await addSubscription(freshrssUrl, username, apiPassword, request.feedUrl)
+        const result = await addSubscription(freshrssUrl, username, apiPassword, request.feedUrl, request.category)
         sendResponse({ success: true, alreadyExists: result.alreadyExists })
+      } catch (e) {
+        sendResponse({ success: false, error: e.message })
+      }
+    })
+    return true
+  }
+
+  if (request.action === 'listCategories') {
+    chrome.storage.sync.get(['freshrssUrl', 'username', 'apiPassword'], async ({ freshrssUrl, username, apiPassword }) => {
+      if (!freshrssUrl || !username || !apiPassword) {
+        sendResponse({ success: false, error: 'FreshRSS non configuré. Ouvrez les options de l\'extension.' })
+        return
+      }
+      try {
+        const auth = await clientLogin(freshrssUrl, username, apiPassword)
+        const categories = await listCategories(freshrssUrl, auth)
+        sendResponse({ success: true, categories })
       } catch (e) {
         sendResponse({ success: false, error: e.message })
       }
